@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acacia confusa RAPD Parentage Analysis</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --primary: #15803d;
+      --primary-hover: #166534;
+      --highlight: #dcfce7;
+      --warn-bg: #fee2e2;
+      --warn-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 24px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 1.6rem;
+      color: #0f172a;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin-bottom: 20px;
+      font-size: 0.95rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 20px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    label {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    select, input[type="file"], input[type="number"] {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+    textarea {
+      width: 100%;
+      height: 180px;
+      font-family: "Consolas", "Monaco", monospace;
+      font-size: 0.9rem;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      resize: vertical;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    button {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .btn-secondary:hover { background: #cbd5e1; }
+    .error-msg {
+      color: var(--warn-text);
+      background: var(--warn-bg);
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-top: 12px;
+      display: none;
+    }
+    h2 {
+      font-size: 1.15rem;
+      margin: 0 0 10px 0;
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin-top: 6px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: center;
+    }
+    th {
+      background: #f1f5f9;
+      font-weight: 600;
+    }
+    td.left { text-align: left; }
+    tr.best-row { background: var(--highlight); font-weight: 600; }
+    td.excluded { color: var(--warn-text); }
+    .note {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    #resultsSection { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1><em>Acacia confusa</em> RAPD Parentage Analysis</h1>
+    <div class="subtitle">
+      HWE-free, exact-probability parent-pair analysis for self-incompatible trees (unknown mother).
+      Calculates both <strong>Standard LOD</strong> (higher = better) and <strong>Negative Log-Likelihood</strong> (lower = better).
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <div>
+          <label for="numParents">Parent Columns:</label>
+          <input type="number" id="numParents" value="3" min="2" max="20" style="width: 65px;" />
+        </div>
+        <div>
+          <label for="logBase">Log Base:</label>
+          <select id="logBase">
+            <option value="10" selected>log10</option>
+            <option value="e">Natural log (ln)</option>
+          </select>
+        </div>
+        <div>
+          <label for="csvFile">Or Upload CSV:</label>
+          <input type="file" id="csvFile" accept=".csv,.tsv,.txt" />
+        </div>
+      </div>
+
+      <label for="dataInput">Paste Table from Excel (Tab-separated) or CSV:</label>
+      <div class="note" style="margin-bottom: 6px;">
+        First column = Marker ID | Next columns = Potential Parents (e.g., P1, P2, P3) | Remaining columns = Offspring (O1, O2, ...). Leave ambiguous bands blank or write <code>NaN</code>.
+      </div>
+      <textarea id="dataInput"></textarea>
+
+      <div class="btn-row">
+        <button class="btn-primary" onclick="runAnalysis()">Calculate LOD &amp; NLL</button>
+        <button class="btn-secondary" onclick="loadExample()">Load Example Data</button>
+        <button class="btn-secondary" id="exportBtn" onclick="exportSummaryCSV()" style="display:none;">Download Summary CSV</button>
+      </div>
+      <div id="errorBox" class="error-msg"></div>
+    </div>
+
+    <div id="resultsSection">
+      <div class="card">
+        <h2>1. Summary: All Offspring &times; All Parent Pairs</h2>
+        <div class="note">Green rows highlight the highest-probability parent pair for each offspring.</div>
+        <div class="table-wrap" id="summaryTableWrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>2. Total Standard LOD Matrix (Higher = Better)</h2>
+        <div class="note">LOD = &Sigma; log(P<sub>pair</sub> / P<sub>random</sub>). Positive values indicate the pair is more likely than two random parents.</div>
+        <div class="table-wrap" id="lodMatrixWrap"></div>
+      </div>
+
+      <div class="card">
+        <h2>3. Negative Log-Likelihood Matrix (Lower = Better)</h2>
+        <div class="note">NLL = &minus;&Sigma; log(P<sub>pair</sub>). Values closer to 0 indicate a better fit; &infin; indicates at least one (0, 0, 1) exclusion.</div>
+        <div class="table-wrap" id="nllMatrixWrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Exact lookup table: "ParentA,ParentB,Offspring" -> Probability
+    const TRANS_PROB = {
+      "0,0,0": 1.0,
+      "0,0,1": 0.0,
+      "0,1,0": 0.25,
+      "0,1,1": 0.75,
+      "1,0,0": 0.25,
+      "1,0,1": 0.75,
+      "1,1,0": 0.0625,
+      "1,1,1": 0.9375
+    };
+
+    const EXAMPLE_DATA = [
+      "Marker\tP1\tP2\tP3\tO1\tO2\tO3",
+      "M1\t0\t1\t0\t1\t0\t1",
+      "M2\t1\t0\t1\t1\t1\t0",
+      "M3\t0\t1\t0\t1\t0\t0",
+      "M4\t1\t1\t0\t1\t1\t1",
+      "M5\t0\t0\t1\t0\t1\t1",
+      "M6\t1\t0\t1\t1\t1\t1"
+    ].join("\n");
+
+    let lastSummaryRows = [];
+
+    function loadExample() {
+      document.getElementById("dataInput").value = EXAMPLE_DATA;
+      document.getElementById("numParents").value = 3;
+      hideError();
+    }
+
+    document.getElementById("csvFile").addEventListener("change", function (e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        document.getElementById("dataInput").value = evt.target.result.trim();
+        hideError();
+      };
+      reader.readAsText(file);
+    });
+
+    function showError(msg) {
+      const box = document.getElementById("errorBox");
+      box.textContent = msg;
+      box.style.display = "block";
+    }
+
+    function hideError() {
+      document.getElementById("errorBox").style.display = "none";
+    }
+
+    function parseVal(raw) {
+      if (raw === undefined || raw === null) return null;
+      const s = raw.trim();
+      if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "na" || s === "-" || s === "?") {
+        return null;
+      }
+      const n = Number(s);
+      if (n === 0 || n === 1) return n;
+      throw new Error(`Invalid genotype value "${s}". Expected 0, 1, or blank/NaN.`);
+    }
+
+    function parseTable(text) {
+      const lines = text.trim().split(/\r?\n/).filter(l => l.trim() !== "");
+      if (lines.length < 2) throw new Error("Please enter a header row and at least one marker row.");
+
+      // Auto-detect delimiter (tab vs comma)
+      const delimiter = lines[0].includes("\t") ? "\t" : ",";
+      const headers = lines[0].split(delimiter).map(h => h.trim());
+      if (headers.length < 4) {
+        throw new Error("Table must have at least 4 columns: Marker ID, 2+ Parents, and 1+ Offspring.");
+      }
+
+      const markers = [];
+      const data = []; // rows of parsed values (excluding Marker ID column)
+
+      for (let i = 1; i < lines.length; i++) {
+        const parts = lines[i].split(delimiter);
+        if (parts.length < headers.length) {
+          while (parts.length < headers.length) parts.push("");
+        }
+        markers.push(parts[0].trim() || `M${i}`);
+        const rowVals = [];
+        for (let j = 1; j < headers.length; j++) {
+          rowVals.push(parseVal(parts[j]));
+        }
+        data.push(rowVals);
+      }
+
+      return { sampleNames: headers.slice(1), markers, data };
+    }
+
+    function runAnalysis() {
+      hideError();
+      try {
+        const rawText = document.getElementById("dataInput").value;
+        const nParents = parseInt(document.getElementById("numParents").value, 10);
+        const logBaseStr = document.getElementById("logBase").value;
+
+        const logFn = logBaseStr === "10" ? Math.log10 : Math.log;
+        const baseVal = logBaseStr === "10" ? 10.0 : Math.E;
+
+        const { sampleNames, markers, data } = parseTable(rawText);
+        if (nParents < 2 || nParents >= sampleNames.length) {
+          throw new Error(`Parent columns (${nParents}) must be at least 2 and less than total sample columns (${sampleNames.length}).`);
+        }
+
+        const parentIndices = Array.from({ length: nParents }, (_, i) => i);
+        const offspringIndices = Array.from({ length: sampleNames.length - nParents }, (_, i) => i + nParents);
+
+        // Empirical band frequency per marker across all potential parents
+        const bandFreq = markers.map((_, mIdx) => {
+          let sum = 0, count = 0;
+          for (const pIdx of parentIndices) {
+            const v = data[mIdx][pIdx];
+            if (v !== null) { sum += v; count++; }
+          }
+          return count > 0 ? sum / count : null;
+        });
+
+        // Self-incompatibility: all distinct unordered parent pairs
+        const pairs = [];
+        for (let i = 0; i < parentIndices.length; i++) {
+          for (let j = i + 1; j < parentIndices.length; j++) {
+            const pA = parentIndices[i];
+            const pB = parentIndices[j];
+            pairs.push({
+              pA, pB,
+              label: `${sampleNames[pA]} x ${sampleNames[pB]}`
+            });
+          }
+        }
+
+        const summaryRows = [];
+        const lodMatrix = [];
+        const nllMatrix = [];
+
+        for (const oIdx of offspringIndices) {
+          const seedName = sampleNames[oIdx];
+          const pairResults = [];
+
+          for (const pair of pairs) {
+            let totalLod = 0.0;
+            let totalNll = 0.0;
+            let validCount = 0;
+            const exclMarkers = [];
+
+            for (let mIdx = 0; mIdx < markers.length; mIdx++) {
+              const a = data[mIdx][pair.pA];
+              const b = data[mIdx][pair.pB];
+              const o = data[mIdx][oIdx];
+              if (a === null || b === null || o === null) continue;
+
+              validCount++;
+              const pPair = TRANS_PROB[`${a},${b},${o}`];
+
+              if (pPair === 0.0) {
+                exclMarkers.push(markers[mIdx]);
+              } else {
+                totalNll += -logFn(pPair);
+
+                const f = bandFreq[mIdx];
+                const pRand =
+                  (f * f) * TRANS_PROB[`1,1,${o}`] +
+                  (2 * f * (1 - f)) * TRANS_PROB[`1,0,${o}`] +
+                  ((1 - f) * (1 - f)) * TRANS_PROB[`0,0,${o}`];
+
+                if (pRand > 0) {
+                  totalLod += logFn(pPair / pRand);
+                }
+              }
+            }
+
+            if (exclMarkers.length > 0) {
+              totalLod = -Infinity;
+              totalNll = Infinity;
+            }
+
+            pairResults.push({
+              label: pair.label,
+              validCount,
+              exclMarkers,
+              totalLod,
+              totalNll
+            });
+          }
+
+          // Normalized probabilities across candidate pairs
+          const finiteLods = pairResults.map(r => r.totalLod).filter(v => Number.isFinite(v));
+          let maxLod = finiteLods.length > 0 ? Math.max(...finiteLods) : -Infinity;
+
+          let sumRel = 0;
+          const relLiks = pairResults.map(r => {
+            if (!Number.isFinite(r.totalLod)) return 0;
+            const val = Math.pow(baseVal, r.totalLod - maxLod);
+            sumRel += val;
+            return val;
+          });
+
+          const lodRow = { Offspring: seedName };
+          const nllRow = { Offspring: seedName };
+
+          pairResults.forEach((r, idx) => {
+            const prob = sumRel > 0 ? relLiks[idx] / sumRel : 0;
+            const isBest = Number.isFinite(r.totalLod) && r.totalLod === maxLod;
+
+            summaryRows.push({
+              Offspring_ID: seedName,
+              Parent_Pair: r.label,
+              Valid_Markers: r.validCount,
+              Exclusions: r.exclMarkers.length,
+              Total_LOD: r.totalLod,
+              Neg_Log_Likelihood: r.totalNll,
+              Probability: prob,
+              Mismatch_Markers: r.exclMarkers.join(", "),
+              isBest
+            });
+
+            lodRow[r.label] = r.totalLod;
+            nllRow[r.label] = r.totalNll;
+          });
+
+          lodMatrix.push(lodRow);
+          nllMatrix.push(nllRow);
+        }
+
+        lastSummaryRows = summaryRows;
+        renderSummaryTable(summaryRows);
+        renderMatrixTable("lodMatrixWrap", lodMatrix, pairs.map(p => p.label), "max");
+        renderMatrixTable("nllMatrixWrap", nllMatrix, pairs.map(p => p.label), "min");
+
+        document.getElementById("resultsSection").style.display = "block";
+        document.getElementById("exportBtn").style.display = "inline-block";
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function fmtNum(val) {
+      if (val === Infinity) return "&infin;";
+      if (val === -Infinity) return "&minus;&infin;";
+      if (Number.isNaN(val)) return "NaN";
+      return val.toFixed(4);
+    }
+
+    function renderSummaryTable(rows) {
+      let html = `<table><thead><tr>
+        <th>Offspring</th><th>Parent Pair</th><th>Valid Markers</th>
+        <th>Exclusions (0,0,1)</th><th>Total LOD</th>
+        <th>Neg Log-Likelihood</th><th>Probability</th><th>Mismatch Markers</th>
+      </tr></thead><tbody>`;
+
+      for (const r of rows) {
+        const trClass = r.isBest ? ' class="best-row"' : "";
+        const exclClass = r.Exclusions > 0 ? ' class="excluded"' : "";
+        html += `<tr${trClass}>
+          <td>${r.Offspring_ID}</td>
+          <td>${r.Parent_Pair}</td>
+          <td>${r.Valid_Markers}</td>
+          <td${exclClass}>${r.Exclusions}</td>
+          <td${exclClass}>${fmtNum(r.Total_LOD)}</td>
+          <td${exclClass}>${fmtNum(r.Neg_Log_Likelihood)}</td>
+          <td>${r.Probability.toFixed(4)}</td>
+          <td class="left">${r.Mismatch_Markers}</td>
+        </tr>`;
+      }
+      html += "</tbody></table>";
+      document.getElementById("summaryTableWrap").innerHTML = html;
+    }
+
+    function renderMatrixTable(containerId, rows, pairLabels, bestMode) {
+      let html = `<table><thead><tr><th>Offspring</th>`;
+      for (const lbl of pairLabels) html += `<th>${lbl}</th>`;
+      html += `</tr></thead><tbody>`;
+
+      for (const row of rows) {
+        const finiteVals = pairLabels.map(l => row[l]).filter(v => Number.isFinite(v));
+        const bestVal = finiteVals.length > 0
+          ? (bestMode === "max" ? Math.max(...finiteVals) : Math.min(...finiteVals))
+          : null;
+
+        html += `<tr><td><strong>${row.Offspring}</strong></td>`;
+        for (const lbl of pairLabels) {
+          const v = row[lbl];
+          const isBest = bestVal !== null && v === bestVal;
+          const style = isBest
+            ? ' style="background:#dcfce7; font-weight:600;"'
+            : (!Number.isFinite(v) ? ' class="excluded"' : "");
+          html += `<td${style}>${fmtNum(v)}</td>`;
+        }
+        html += `</tr>`;
+      }
+      html += "</tbody></table>";
+      document.getElementById(containerId).innerHTML = html;
+    }
+
+    function exportSummaryCSV() {
+      if (!lastSummaryRows.length) return;
+      const headers = [
+        "Offspring_ID", "Parent_Pair", "Valid_Markers", "Exclusions_(0,0,1)",
+        "Total_LOD", "Neg_Log_Likelihood", "Probability", "Mismatch_Markers"
+      ];
+      const csvLines = [headers.join(",")];
+      for (const r of lastSummaryRows) {
+        const line = [
+          r.Offspring_ID,
+          r.Parent_Pair,
+          r.Valid_Markers,
+          r.Exclusions,
+          Number.isFinite(r.Total_LOD) ? r.Total_LOD.toFixed(4) : "-inf",
+          Number.isFinite(r.Neg_Log_Likelihood) ? r.Neg_Log_Likelihood.toFixed(4) : "inf",
+          r.Probability.toFixed(4),
+          `"${r.Mismatch_Markers}"`
+        ];
+        csvLines.push(line.join(","));
+      }
+      const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "rapd_parentage_summary.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Load example data on startup
+    loadExample();
+  </script>
+</body>
+</html>
